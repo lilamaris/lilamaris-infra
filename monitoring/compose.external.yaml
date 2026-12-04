@@ -1,0 +1,10 @@
+services:
+  prometheus:
+    ports:
+      - "${EXTERNAL_BIND_IP:?required}:9090:9090"
+  
+  alloy:
+    ports:
+      - "${EXTERNAL_BIND_IP:?required}:12345:12345"
+      - "${EXTERNAL_BIND_IP:?required}:4318:4318"
+      - "${EXTERNAL_BIND_IP:?required}:4317:4317"

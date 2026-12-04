@@ -43,8 +43,6 @@ services:
     restart: unless-stopped
     networks:
       - obs
-    ports:
-      - 127.0.0.1:9090:9090
 
     command:
       - --config.file=/etc/prometheus/config.yml
@@ -74,14 +72,46 @@ services:
       start_period: 30s
   # Prometheus configuration end
 
+  # Alloy configuration start
+  alloy:
+    image: "grafana/alloy:${ALLOY_VERSION}"
+    restart: unless-stopped
+    networks:
+      - obs
+    expose:
+      - 12345
+      - 4318
+      - 4317
+
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy
+      - /etc/alloy/config.alloy
+    
+    volumes:
+      - type: bind
+        source: ./conf/alloy/config.alloy
+        target: /etc/alloy/config.alloy
+        read_only: true
+        bind:
+          create_host_path: false
+
+      - type: bind
+        source: "${BIND_MOUNT:-/srv/data}/monitoring/alloy"
+        target: /var/lib/alloy
+        bind:
+          create_host_path: false
+  # Alloy configuration end
+
   # Loki configuration start
   loki:
     image: "grafana/loki:${LOKI_VERSION}"
     restart: unless-stopped
     networks:
       - obs
-    ports:
-      - 127.0.0.1:3100:3100
+    expose:
+      - 3100
 
     command:
       - -config.file=/etc/loki/local-config.yaml
@@ -115,10 +145,10 @@ services:
     restart: unless-stopped
     networks:
       - obs
-    ports:
-      - 127.0.0.1:4317:4317
-      - 127.0.0.1:4318:4318
-      - 127.0.0.1:3200:3200
+    expose:
+      - 4318
+      - 4317
+      - 3200
 
     command:
       - --config.file=/etc/tempo/tempo.yaml
@@ -137,34 +167,4 @@ services:
         bind:
           create_host_path: false
   # Tempo configuration end
-
-  # Alloy configuration start
-  alloy:
-    image: "grafana/alloy:${ALLOY_VERSION}"
-    restart: unless-stopped
-    networks:
-      - obs
-    ports:
-      - 127.0.0.1:12345:12345
-
-    command:
-      - run
-      - --server.http.listen-addr=0.0.0.0:12345
-      - --storage.path=/var/lib/alloy
-      - /etc/alloy/config.alloy
-    
-    volumes:
-      - type: bind
-        source: ./conf/alloy/config.alloy
-        target: /etc/alloy/config.alloy
-        read_only: true
-        bind:
-          create_host_path: false
-
-      - type: bind
-        source: "${BIND_MOUNT:-/srv/data}/monitoring/alloy"
-        target: /var/lib/alloy
-        bind:
-          create_host_path: false
-  # Alloy configuration end
 
