@@ -1,0 +1,170 @@
+name: monitoring
+
+networks:
+  obs:
+    name: obs
+
+services:
+  # Grafana configuration start
+  grafana:
+    image: "grafana/grafana:${GRAFANA_VERSION}"
+    restart: unless-stopped
+    networks:
+      - obs
+    ports:
+      - 127.0.0.1:3000:3000
+
+    environment:
+      GF_SERVER_ROOT_URL: "${GRAFANA_ROOT_URL:?Set grafana https url}"
+      GF_SECURITY_COOKIE_SECURE: "true"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SECURITY_ADMIN_USER: "admin"
+      GF_SECURITY_ADMIN_PASSWORD__FILE: "/run/secrets/grafana_admin_password"
+
+    volumes:
+      - type: bind
+        source: "${BIND_MOUNT:-/srv/data}/monitoring/grafana"
+        target: /var/lib/grafana
+        bind:
+          create_host_path: false
+
+    healthcheck:
+      test: [ "CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/api/health" ]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+  # Grafana configuration end 
+
+  # Prometheus configuration start
+  prometheus:
+    image: "prom/prometheus:${PROMETHEUS_VERSION}"
+    restart: unless-stopped
+    networks:
+      - obs
+    ports:
+      - 127.0.0.1:9090:9090
+
+    command:
+      - --config.file=/etc/prometheus/config.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --storage.tsdb.retention.size=10GB
+
+    volumes:
+      - type: bind
+        source: ./conf/prometheus/config.yml
+        target: /etc/prometheus/config.yml
+        read_only: true
+        bind:
+          create_host_path: false
+
+      - type: bind
+        source: "${BIND_MOUNT:-/srv/data}/monitoring/prometheus"
+        target: /prometheus
+        bind:
+          create_host_path: false
+
+    healthcheck:
+      test: [ "CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:9090/-/ready" ]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+  # Prometheus configuration end
+
+  # Loki configuration start
+  loki:
+    image: "grafana/loki:${LOKI_VERSION}"
+    restart: unless-stopped
+    networks:
+      - obs
+    ports:
+      - 127.0.0.1:3100:3100
+
+    command:
+      - -config.file=/etc/loki/local-config.yaml
+      - -print-config-stderr
+
+    volumes:
+      - type: bind
+        source: ./conf/loki/config.yaml
+        target: /etc/loki/local-config.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+      
+      - type: bind
+        source: "${BIND_MOUNT:-/srv/data}/monitoring/loki"
+        target: /loki
+        bind:
+          create_host_path: false
+
+    healthcheck:
+      test: [ "CMD", "/usr/bin/loki", "-health", "--health.url=http://localhost:3100/ready" ]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+  # Loki configuration end
+
+  # Tempo configuration start
+  tempo:
+    image: "grafana/tempo:${TEMPO_VERSION}"
+    restart: unless-stopped
+    networks:
+      - obs
+    ports:
+      - 127.0.0.1:4317:4317
+      - 127.0.0.1:4318:4318
+      - 127.0.0.1:3200:3200
+
+    command:
+      - --config.file=/etc/tempo/tempo.yaml
+
+    volumes:
+      - type: bind
+        source: ./conf/tempo/tempo.yaml
+        target: /etc/tempo/tempo.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+
+      - type: bind
+        source: "${BIND_MOUNT:-/srv/data/}/monitoring/tempo"
+        target: /var/tempo
+        bind:
+          create_host_path: false
+  # Tempo configuration end
+
+  # Alloy configuration start
+  alloy:
+    image: "grafana/alloy:${ALLOY_VERSION}"
+    restart: unless-stopped
+    networks:
+      - obs
+    ports:
+      - 127.0.0.1:12345:12345
+
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy
+      - /etc/alloy/config.alloy
+    
+    volumes:
+      - type: bind
+        source: ./conf/alloy/config.alloy
+        target: /etc/alloy/config.alloy
+        read_only: true
+        bind:
+          create_host_path: false
+
+      - type: bind
+        source: "${BIND_MOUNT:-/srv/data}/monitoring/alloy"
+        target: /var/lib/alloy
+        bind:
+          create_host_path: false
+  # Alloy configuration end
+
